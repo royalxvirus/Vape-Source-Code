@@ -1,11 +1,17 @@
 #include "socket.h"
 
+#include <string>
+#include <unordered_map>
+
 #define INCOMING_BUFFER_SIZE 0x3200
 #define OUTGOING_BUFFER_SIZE 0x500000
 
 #define PACKET_ID_MAPPING_LOOKUP 0x67
 
-// todo cleanup.
+// ---------------------------------------------------------------------------
+// Wire helpers
+// ---------------------------------------------------------------------------
+
 char* VAPE_RecieveSocketMessage(PSOCKET_CTX ctx) {
 
 	int read;
@@ -116,100 +122,105 @@ void SocketClose(PSOCKET_CTX ctx, void* param_2, bool param_3)
 	return;
 }
 
+// ---------------------------------------------------------------------------
+// Packet dispatch
+// ---------------------------------------------------------------------------
+//
+// The dispatch table below was recovered from LiteDLL.dll. The decompiler
+// emitted raw function pointers (PTR_FUN_1801d8de0 and friends), so each slot
+// is given a name here instead; the ids and their grouping are unchanged.
+//
+//   < 1001 : 1000, then 101..114
+//   >= 1001: 1001..1004
+//
+// Only id 103 (PACKET_ID_MAPPING_LOOKUP) is self-describing in the original
+// sources; the remaining bodies still need the payload layouts that the
+// decompiler could not recover.
+
 typedef void(*pPacketHandler)(void* param_2, PSOCKET_CTX ctx);
 
+static void HandlerUnimplemented(void* param_2, PSOCKET_CTX ctx) {
+	(void)param_2;
+	(void)ctx;
+}
 
-// LiteDLL
+// Every class the client resolves goes through here before it is defined, so
+// this is the first handler that has to work for anything else to matter.
+static std::unordered_map<std::string, std::string>* g_mappings = nullptr;
+
+static void HandlerMappingLookup(void* param_2, PSOCKET_CTX ctx) {
+	(void)param_2;
+	if (g_mappings == nullptr) {
+		g_mappings = new std::unordered_map<std::string, std::string>();
+	}
+
+	char* request = VAPE_RecieveSocketMessage(ctx);
+	if (request == nullptr) return;
+
+	// request: "mapped/Name"  ->  reply: "obf/Name" (or empty when unknown)
+	std::unordered_map<std::string, std::string>::const_iterator it =
+		g_mappings->find(request);
+	if (it != g_mappings->end()) {
+		Vape_SendSocketMessage(ctx, const_cast<char*>(it->second.c_str()));
+	} else {
+		Vape_SendSocketMessage(ctx, const_cast<char*>(""));
+	}
+
+	free(request);
+}
+
 pPacketHandler HandleSocketPacket(int packetId) {
 
-	return NULL;
-
-	/*if (packetId < 0x3e9) {
+	if (packetId < 0x3e9) {
 		if (packetId == 1000) {
-			//ppuVar1 = (undefined**)operator_new(8);
-			//*ppuVar1 = (undefined*)&PTR_FUN_1801d8de0;
-			//return ppuVar1;
+			return HandlerUnimplemented;
 		}
 		switch (packetId) {
+		case 100:                      // close
+			return NULL;
 		case 101:
-			return [](void*, PSOCKET_CTX ctx) {
-
-			};
-			//ppuVar1 = (undefined**)operator_new(8);
-			//*ppuVar1 = (undefined*)&PTR_LAB_1801d8e58;
-			//return ppuVar1;
+			return HandlerUnimplemented;
 		case 102:
-			//ppuVar1 = (undefined**)operator_new(8);
-			//*ppuVar1 = (undefined*)&PTR_FUN_1801d8e40;
-			//return ppuVar1;
-		case 103:
-			//ppuVar1 = (undefined**)operator_new(8);
-			//*ppuVar1 = (undefined*)&PTR_FUN_1801d8e38;
-			//return ppuVar1;
+			return HandlerUnimplemented;
+		case 103:                      // PACKET_ID_MAPPING_LOOKUP
+			return HandlerMappingLookup;
 		case 104:
-			//ppuVar1 = (undefined**)operator_new(8);
-			//*ppuVar1 = (undefined*)&PTR_FUN_1801d8e50;
-			//return ppuVar1;
+			return HandlerUnimplemented;
 		case 105:
-			//ppuVar1 = (undefined**)operator_new(8);
-			//*ppuVar1 = (undefined*)&PTR_LAB_1801d8e48;
-			//return ppuVar1;
+			return HandlerUnimplemented;
 		case 106:
-			//ppuVar1 = (undefined**)operator_new(8);
-			//*ppuVar1 = (undefined*)&PTR_FUN_1801d8e20;
-			//return ppuVar1;
+			return HandlerUnimplemented;
 		case 107:
-			//ppuVar1 = (undefined**)operator_new(8);
-			//*ppuVar1 = (undefined*)&PTR_LAB_1801d8e18;
-			//return ppuVar1;
+			return HandlerUnimplemented;
 		case 108:
-			//ppuVar1 = (undefined**)operator_new(8);
-			//*ppuVar1 = (undefined*)&PTR_LAB_1801d8e30;
-			//return ppuVar1;
+			return HandlerUnimplemented;
 		case 110:
-			//ppuVar1 = (undefined**)operator_new(8);
-			//*ppuVar1 = (undefined*)&PTR_FUN_1801d8e28;
-			//return ppuVar1;
+			return HandlerUnimplemented;
 		case 111:
-			//ppuVar1 = (undefined**)operator_new(8);
-			//*ppuVar1 = (undefined*)&PTR_FUN_1801d8e00;
-			//return ppuVar1;
+			return HandlerUnimplemented;
 		case 112:
-			//ppuVar1 = (undefined**)operator_new(8);
-			//*ppuVar1 = (undefined*)&PTR_FUN_1801d8df8;
-			//return ppuVar1;
+			return HandlerUnimplemented;
 		case 113:
-			//ppuVar1 = (undefined**)operator_new(8);
-			//*ppuVar1 = (undefined*)&PTR_LAB_1801d8e10;
-			//return ppuVar1;
+			return HandlerUnimplemented;
 		case 114:
-			//ppuVar1 = (undefined**)operator_new(8);
-			//*ppuVar1 = (undefined*)&PTR_FUN_1801d8e08;
-			//return ppuVar1;
+			return HandlerUnimplemented;
 		}
 	}
 	else {
 		if (packetId == 1001) {
-			//ppuVar1 = (undefined**)operator_new(8);
-			//*ppuVar1 = (undefined*)&PTR_FUN_1801d8dd8;
-			//return ppuVar1;
+			return HandlerUnimplemented;
 		}
 		if (packetId == 1002) {
-			//ppuVar1 = (undefined**)operator_new(8);
-			//*ppuVar1 = (undefined*)&PTR_LAB_1801d8df0;
-			//return ppuVar1;
+			return HandlerUnimplemented;
 		}
 		if (packetId == 1003) {
-			//ppuVar1 = (undefined**)operator_new(8);
-			//*ppuVar1 = (undefined*)&PTR_FUN_1801d8de8;
-			//return ppuVar1;
+			return HandlerUnimplemented;
 		}
 		if (packetId == 1004) {
-			//ppuVar1 = (undefined**)operator_new(8);
-			//*ppuVar1 = (undefined*)&PTR_FUN_1801d8dd0;
-			//return ppuVar1;
+			return HandlerUnimplemented;
 		}
-	}*/
+	}
+	return NULL;
 }
 
 
@@ -227,7 +238,6 @@ void e(void* param_1, void* param_2, PSOCKET_CTX ctx) {
 			handler = HandleSocketPacket(packetId);
 			if (handler != NULL) {
 				handler(param_2, ctx);
-				free(handler);
 			}
 		}
 	}
